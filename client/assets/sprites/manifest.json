@@ -1,0 +1,124 @@
+{
+  "generator": "scripts/draw-ship-art.py",
+  "scale": 2,
+  "character": {
+    "frame": 128,
+    "framesPerRow": 4,
+    "rows": [
+      "walk_down",
+      "walk_left",
+      "walk_right",
+      "walk_up",
+      "work_down",
+      "work_up",
+      "idle_down"
+    ],
+    "list": [
+      {
+        "file": "chars/char_0.png",
+        "family": "claude-code"
+      },
+      {
+        "file": "chars/char_1.png",
+        "family": "claude-code"
+      },
+      {
+        "file": "chars/char_2.png",
+        "family": "claude-code"
+      },
+      {
+        "file": "chars/char_3.png",
+        "family": "claude-code"
+      },
+      {
+        "file": "chars/char_4.png",
+        "family": "codex"
+      },
+      {
+        "file": "chars/char_5.png",
+        "family": "codex"
+      },
+      {
+        "file": "chars/char_6.png",
+        "family": "codex"
+      },
+      {
+        "file": "chars/char_7.png",
+        "family": "codex"
+      }
+    ]
+  },
+  "fx": {
+    "file": "fx.png",
+    "size": 64,
+    "rows": [
+      "thinking",
+      "talking",
+      "reading",
+      "editing",
+      "searching",
+      "running",
+      "mcp",
+      "subagent",
+      "waiting",
+      "idle"
+    ]
+  },
+  "textures": {},
+  "props": {
+    "signalMast": {
+      "file": "props/signalMast.png",
+      "w": 112,
+      "h": 112,
+      "flat": false
+    },
+    "bell": {
+      "file": "props/bell.png",
+      "w": 112,
+      "h": 100,
+      "flat": false
+    },
+    "capstan": {
+      "file": "props/capstan.png",
+      "w": 120,
+      "h": 104,
+      "flat": false
+    },
+    "workbench": {
+      "file": "props/workbench.png",
+      "w": 224,
+      "h": 112,
+      "flat": false
+    },
+    "chartShelf": {
+      "file": "props/chartShelf.png",
+      "w": 224,
+      "h": 112,
+      "flat": false
+    },
+    "helmWheel": {
+      "file": "props/helmWheel.png",
+      "w": 128,
+      "h": 120,
+      "flat": false
+    },
+    "hammock": {
+      "file": "props/hammock.png",
+      "w": 160,
+      "h": 72,
+      "flat": false
+    },
+    "barrel": {
+      "file": "props/barrel.png",
+      "w": 72,
+      "h": 84,
+      "flat": false
+    },
+    "coil": {
+      "file": "props/coil.png",
+      "w": 88,
+      "h": 72,
+      "flat": false
+    }
+  }
+}

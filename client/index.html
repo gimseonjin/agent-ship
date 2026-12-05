@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Agent Ship</title>
+  <link rel="preload" href="assets/fonts/PretendardVariable.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header>
+    <div class="brand"><span class="logo">⚓︎</span> Agent Ship</div>
+    <span id="seoul-weather" title="서울 시각 · 날씨 제공 Open-Meteo"></span>
+    <div class="status"><span id="conn" class="dot off"></span><span id="conn-label">로그 연결 중</span></div>
+    <button id="open-settings" class="btn">로그 설정</button>
+  </header>
+  <main>
+    <section id="stage">
+      <canvas id="office" tabindex="0" aria-label="해적선 갑판"></canvas>
+      <div id="tooltip" hidden></div>
+      <div id="empty" hidden>
+        <h2>갑판이 비어 있습니다</h2>
+        <p>
+          Claude Code나 Codex에서 작업을 시작하면 선원이 승선합니다.</p>
+      </div>
+      <button id="task-book" hidden aria-haspopup="dialog"><i class="book-cover" aria-hidden="true"></i>내 할 일<span id="task-count"></span></button>
+      <button id="review-box" hidden aria-haspopup="dialog">✉ 리뷰함</button>
+      <div class="map-tools">
+        <div class="zoom">
+          <button id="zoom-out" title="축소 (−)">−</button>
+          <span id="zoom-level">100%</span>
+          <button id="zoom-in" title="확대 (+)">+</button>
+          <button id="zoom-fit" title="갑판 전체 보기 (0)">⤢</button>
+        </div>
+        <canvas id="minimap" width="240" height="160" title="클릭한 곳으로 이동"></canvas>
+      </div>
+      <button id="near-action" hidden></button>
+      <div class="hint">캡틴 이동 WASD / 방향키 · 드래그로 화면 이동 · 핀치로 확대 · 선원을 눌러 활동 보기</div>
+    </section>
+    <aside>
+      <div id="detail" class="card" hidden></div>
+      <section id="pull-detail" class="card github" hidden></section>
+      <div class="card roster-card">
+        <h3>승선 명부 <span id="count" class="count"></span></h3>
+        <ul id="roster"></ul>
+      </div>
+      <div class="card legend">
+        <h3>갑판 안내</h3>
+        <ul id="legend"></ul>
+      </div>
+    </aside>
+  </main>
+
+  <dialog id="knot" aria-labelledby="knot-heading">
+    <form method="dialog"><button class="close" aria-label="닫기">×</button></form>
+    <h2 id="knot-heading">밧줄 매듭 도전</h2>
+    <p>황동 고리가 초록 구간에 들어오면 매듭을 조이세요.</p>
+    <div id="rope-track"><i></i></div>
+    <p id="knot-score" aria-live="polite"></p>
+    <button id="tie-knot" class="btn primary" autofocus>매듭 조이기</button>
+  </dialog>
+  <dialog id="tasks" aria-labelledby="tasks-heading">
+    <div class="journal">
+      <div class="journal-index">
+        <h2 id="tasks-heading">내 할 일</h2>
+        <nav id="task-index" aria-label="업무 상태"></nav>
+        <div class="journal-foot"><span id="task-summary"></span><button id="task-refresh" type="button">새로고침</button></div>
+      </div>
+      <div class="journal-page">
+        <form method="dialog"><button class="journal-close" aria-label="닫기">×</button></form>
+        <details id="board-settings"><summary>Notion 보드 설정</summary>
+          <form id="board-form"><label for="board-url">데이터베이스 보기 링크</label>
+            <input id="board-url" maxlength="4096" placeholder="보기 링크(?v=…) 또는 보기 ID" spellcheck="false">
+            <small>Notion에서 보기 링크를 복사하세요. 제목·담당자·상태 속성이 필요합니다. 빈 값으로 저장하면 연결을 해제합니다.</small>
+            <button type="submit">이 Mac에 저장</button>
+          </form>
+        </details>
+        <h3 id="task-section">항해 중</h3>
+        <div id="task-list"></div>
+      </div>
+    </div>
+  </dialog>
+  <dialog id="reviews" aria-labelledby="reviews-heading" class="github">
+    <form method="dialog"><button class="close" aria-label="닫기">×</button></form>
+    <h2 id="reviews-heading">조타실 리뷰함</h2>
+    <p class="muted">나에게 리뷰를 요청한 열린 PR</p>
+    <div id="review-list"></div>
+  </dialog>
+  <dialog id="settings">
+    <form method="dialog" id="settings-form">
+      <h2>로그 설정</h2>
+      <p class="muted">선택한 폴더에서 세션 로그를 읽습니다.</p>
+      <div id="agent-list"></div>
+      <label class="field">선장 이름 <input id="user-name" type="text"></label>
+      <p id="settings-note" class="muted small"></p>
+      <div class="actions">
+        <button value="cancel" class="btn ghost">취소</button>
+        <button id="save-settings" value="save" class="btn primary">저장</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="key-dialog">
+    <form method="dialog">
+      <h2>Team key</h2>
+      <p class="muted">This office is shared by your team. Enter the team key to see it. It is kept in this browser.</p>
+      <label class="field">Team key <input id="team-key" type="password" autocomplete="current-password" required></label>
+      <p id="key-note" class="muted small"></p>
+      <div class="actions"><button value="ok" class="btn primary">Open the office</button></div>
+    </form>
+  </dialog>
+
+  <script type="module" src="main.js"></script>
+</body>
+</html>
