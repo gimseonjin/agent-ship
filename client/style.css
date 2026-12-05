@@ -222,3 +222,7 @@ dialog h2 { margin: 0 0 4px; }
 #board-form {display:grid;gap:6px;margin:10px 0}
 #board-form input {min-width:0;padding:7px}
 #board-form button {justify-self:start}
+
+.audio-controls {display:flex;align-items:center;gap:8px}
+.audio-controls button {background:transparent;color:var(--text);font:inherit;font-size:12px;cursor:pointer;border:1px solid var(--line);border-radius:6px;padding:4px 7px;white-space:nowrap}
+.audio-controls input {width:clamp(42px,6vw,82px);accent-color:#e2bb78}
