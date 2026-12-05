@@ -57,6 +57,13 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigation
         NSApp.mainMenu = menu
 
         let config = WKWebViewConfiguration()
+        config.mediaTypesRequiringUserActionForPlayback = []
+        config.userContentController.add(self, name: "shipAudio")
+        if let prefs = UserDefaults.standard.string(forKey: "shipAudio"),
+           let data = try? JSONEncoder().encode(prefs), let value = String(data: data, encoding: .utf8) {
+            config.userContentController.addUserScript(WKUserScript(source: "window.shipAudioSettings = " + value,
+                injectionTime: .atDocumentStart, forMainFrameOnly: true))
+        }
         config.websiteDataStore = .nonPersistent()
         config.setURLSchemeHandler(Assets(root: Bundle.main.resourceURL!.appendingPathComponent("client")), forURLScheme: "ship")
         config.userContentController.add(self, name: "shipReady")
@@ -115,6 +122,10 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigation
 
     func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
         guard message.frameInfo.isMainFrame, message.frameInfo.request.url == home else { return }
+        if message.name == "shipAudio", let prefs = message.body as? String, prefs.utf8.count <= 128 {
+            UserDefaults.standard.set(prefs, forKey: "shipAudio")
+            return
+        }
         if message.name == "configureLogbook", let board = message.body as? String, board.utf8.count <= 4096,
            var data = try? JSONEncoder().encode(["board": board]) {
             data.append(10)

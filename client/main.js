@@ -1,3 +1,4 @@
+import { deckAudio } from './deck-audio.js';
 import { fetchSeoulWeather, seoulScene } from './seoul-weather.js';
 import { Office, sailorTitle, CREW_ACTIVITY, activityLabel, WORLD_W, WORLD_H } from './office.js';
 import { ZONES } from './office-map.js';
@@ -37,6 +38,7 @@ const canvas = $('#office');
 const stage = $('#stage');
 const minimap = $('#minimap');
 const office = new Office(canvas, sprites);
+const sound = deckAudio($('#sound-toggle'),$('#sound-volume'),seoulScene(null).night);
 let agents = [];
 let clockSkew = 0;
 let github;
@@ -66,6 +68,8 @@ function frame(now) {
   }
   office.render();
   updateInteraction(now);
+  sound.scene(office.scene.night,knot.open);
+  if (!document.querySelector('dialog[open]')) sound.crewSounds(now,office);
   if (tick++ % 3 === 0) office.renderMinimap(minimap);
   $('#zoom-level').textContent = `${Math.round(office.cam.zoom * 100)}%`;
   requestAnimationFrame(frame);
@@ -160,14 +164,14 @@ async function connectCloud(wrong = false) {
 if (native) {
   $('#open-settings').hidden = true;
   taskBook.hidden = false;
-  taskBook.onclick = () => $('#tasks').showModal();
+  taskBook.onclick = () => { sound.effect('page'); $('#tasks').showModal(); };
   $('#board-form').onsubmit = event => {
     event.preventDefault();
     window.webkit.messageHandlers.configureLogbook.postMessage($('#board-url').value.trim());
   };
   $('#task-refresh').onclick = () => window.webkit.messageHandlers.refreshLogbook.postMessage(true);
   reviewBox.hidden = false;
-  reviewBox.onclick = () => $('#reviews').showModal();
+  reviewBox.onclick = () => { sound.effect('page'); $('#reviews').showModal(); };
   window.agentShipApply = state => {
     github = state.github;
     renderInbox();
@@ -290,6 +294,7 @@ $('#tie-knot').onclick = () => {
   const hit = pos >= 40 && pos <= 60;
   attempts++;
   if (hit) knots++;
+  sound.effect(knots === 3 ? 'secured' : hit ? 'tie' : 'slip');
   $('#knot-score').textContent = knots === 3 ? `밧줄 고정 완료! ${attempts}번 만에 매듭 세 개를 묶었습니다.` :
     `${hit ? '단단히 묶었습니다.' : '밧줄이 미끄러졌습니다.'} 매듭 ${knots} / 3`;
   if (knots === 3) $('#tie-knot').textContent = '한 번 더';
@@ -306,11 +311,12 @@ function interact() {
       $('#detail .now').scrollIntoView({block:'nearest'});
       break;
     case 'wake':
-    case 'hammock': office.toggleHammock(target); break;
-    case 'bell': office.bellAt = office.t; break;
-    case 'chart': $('#tasks').showModal(); break;
-    case 'helmWheel': $('#reviews').showModal(); break;
+    case 'hammock': sound.effect('hammock'); office.toggleHammock(target); break;
+    case 'bell': sound.effect('bell'); office.bellAt = office.t; break;
+    case 'chart': taskBook.click(); break;
+    case 'helmWheel': reviewBox.click(); break;
     case 'coil':
+      sound.effect('tie');
       startKnots();
       knot.showModal();
       $('#tie-knot').focus();
@@ -376,6 +382,7 @@ function hover(e, p) {
 }
 
 function select(id, follow = true) {
+  if (id && office.chars.get(id)?.agent.activity === 'waiting') sound.effect('call');
   office.selected = id;
   if (id && follow) office.follow(id);
   else if (!id) office.following = null;
