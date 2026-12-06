@@ -60,6 +60,7 @@ const blocked = buildBlocked();
 const actionNames = {
   hammock: '해먹에 눕기', coil: '밧줄 매듭 도전', bell: '갑판 종 울리기',
   chart: '내 할 일 펼치기', helmWheel: '리뷰함 열기',
+  chartShelf: '항해 서고에서 책 읽기', books: '항해 서고에서 책 읽기',
 };
 const interactiveFurniture = [...FURNITURE,...FITTINGS].filter(([type]) => actionNames[type]);
 
