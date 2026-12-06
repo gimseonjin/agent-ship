@@ -25,3 +25,13 @@ test('same-project sailors use current chat names, including changes without new
   refreshChatTitles(store, home);
   assert.equal(sailorTitle(store.get('one')), '바뀐 제목');
 });
+
+test('sailor title: Claude sessions and subagents use their titles', () => {
+  const claude = { kind: 'main', source: 'claude-code', name: 'Claude', sessionId: '63786e83-38df-4e74-a6e7-f7615b08977b' };
+  assert.equal(sailorTitle({ ...claude, title: 'EPUB 책 읽기 기능' }), 'EPUB 책 읽기 기능');
+  assert.equal(sailorTitle(claude), 'Claude · 5b08977b');
+  const sub = { kind: 'subagent', source: 'claude-code', name: 'Explore', sessionId: 'x' };
+  assert.equal(sailorTitle({ ...sub, title: '서고 코드 찾기' }), '서고 코드 찾기');
+  assert.equal(sailorTitle(sub), 'Explore');
+  assert.equal(sailorTitle({ name: '캡틴 · 나', activity: 'captain' }), '캡틴 · 나');
+});
