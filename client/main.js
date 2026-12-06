@@ -606,9 +606,9 @@ function renderDetail() {
   const scroll = el.dataset.session === a.id ? el.querySelector('ol')?.scrollTop : 0;
   el.dataset.session = a.id;
   el.innerHTML = `
-    <div class="top">${avatar(a, 'big')}<div class="id"><h2>${esc(sailorTitle(a))}</h2><div>${sourceBadge(a)} <span class="muted small">${esc(office.chars.get(a.id).role.name)}</span> ${a.kind === 'subagent' ? '<span class="muted small">보조 선원</span>' : ''}</div></div>
+    <div class="top">${avatar(a, 'big')}<div class="id"><h2>${esc(sailorTitle(a))}</h2><div>${sourceBadge(a)} <span class="muted small">${esc(office.chars.get(a.id).role.name)}</span> ${a.kind === 'subagent' ? `<span class="muted small">보조 선원${a.name && a.name !== sailorTitle(a) ? ' · ' + esc(a.name) : ''}</span>` : ''}</div></div>
       <button class="close" title="닫기 (Esc)">×</button></div>
-    ${a.title && a.source !== 'codex' ? `<div class="task">${esc(a.title)}</div>` : ''}
+    ${a.title && a.title !== sailorTitle(a) ? `<div class="task">${esc(a.title)}</div>` : ''}
     <div class="now"><div class="label">현재 활동 · ${ago(a.since)}</div>
       <div class="what act ${esc(a.activity)}">${esc(activityLabel(a.activity))}</div>
       <div class="why">${esc(a.activity === 'waiting' ? ({

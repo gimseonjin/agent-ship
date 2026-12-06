@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { sailorTitle } from '../client/office.js';
 import { Store } from '../server/store.js';
 import { ClaudeSession, claudeFileInfo } from '../server/parsers/claude.js';
 import { CodexSession, codexSessionId } from '../server/parsers/codex.js';
@@ -52,6 +53,39 @@ test('claude: ai-title sets the task title', () => {
   const s = new ClaudeSession(store, 'xyz');
   s.handle({ type: 'ai-title', aiTitle: 'Fix login bug', sessionId: 'xyz' });
   assert.equal(store.get('claude-code:xyz').title, 'Fix login bug');
+});
+
+test('claude: a background Agent stays aboard under its task until its notification', () => {
+  const store = new Store();
+  const s = new ClaudeSession(store, 'bg');
+  s.handle({ type: 'assistant', timestamp: ts(1), message: { content: [{ type: 'tool_use', id: 'tA', name: 'Agent', input: { subagent_type: 'general-purpose', description: 'Clean up worktrees', prompt: 'p' } }] } });
+  s.handle({ type: 'assistant', timestamp: ts(1), message: { content: [{ type: 'tool_use', id: 'tB', name: 'Agent', input: { subagent_type: 'Explore', description: 'Find shelf code', prompt: 'p' } }] } });
+  const launch = (id, agentId, t) => s.handle({ type: 'user', timestamp: ts(t), toolUseResult: { isAsync: true, status: 'async_launched', agentId },
+    message: { content: [{ type: 'tool_result', tool_use_id: id, content: [{ type: 'text', text: 'Async agent launched successfully.' }] }] } });
+  launch('tA', 'aaa111', 2);
+  launch('tB', 'bbb222', 2);
+  const a = 'claude-code:bg:sub:tA', b = 'claude-code:bg:sub:tB';
+  assert.equal(sailorTitle(store.get(a)), 'Clean up worktrees');
+  // The second subagent writes first: its file still finds its own crew member.
+  s.handle({ type: 'assistant', timestamp: ts(3), message: { content: [{ type: 'tool_use', id: 'g', name: 'Grep', input: { pattern: 'shelf' } }] } }, 'agent-bbb222');
+  assert.equal(store.get(b).activity, 'searching');
+  assert.equal(store.agents.size, 3);
+  s.handle({ type: 'queue-operation', operation: 'enqueue', timestamp: ts(4),
+    content: '<task-notification>\n<task-id>aaa111</task-id>\n<tool-use-id>tA</tool-use-id>\n<status>completed</status>' });
+  assert.equal(store.get(a), undefined);
+  assert.equal(store.get('claude-code:bg').activity, 'subagent');
+  s.handle({ type: 'user', timestamp: ts(5), message: { content: '<task-notification>\n<task-id>bbb222</task-id>\n<tool-use-id>tB</tool-use-id>' } });
+  assert.equal(store.get(b), undefined);
+});
+
+test('claude: custom-title names the session, agent-name only fills a gap', () => {
+  const store = new Store();
+  const s = new ClaudeSession(store, 'abc');
+  s.handle({ type: 'agent-name', agentName: '첫 이름', sessionId: 'abc' });
+  assert.equal(store.get('claude-code:abc').title, '첫 이름');
+  s.handle({ type: 'custom-title', customTitle: 'EPUB 책 읽기 기능', sessionId: 'abc' });
+  s.handle({ type: 'agent-name', agentName: '다른 이름', sessionId: 'abc' });
+  assert.equal(store.get('claude-code:abc').title, 'EPUB 책 읽기 기능');
 });
 
 test('codex: rollout lines become activities', () => {

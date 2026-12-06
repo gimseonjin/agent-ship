@@ -41,8 +41,9 @@ export function activityLabel(activity) {
 }
 
 export function sailorTitle(agent) {
-  if (agent.kind === 'subagent') return agent.name;
+  if (agent.kind === 'subagent') return agent.title || agent.name;
   if (agent.source === 'codex') return agent.chatTitle || agent.title || `${agent.name} · ${agent.sessionId.slice(-8)}`;
+  if (agent.source === 'claude-code') return agent.title || `${agent.name} · ${String(agent.sessionId || '').slice(-8)}`;
   return agent.name;
 }
 

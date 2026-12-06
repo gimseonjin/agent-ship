@@ -36,11 +36,15 @@ export class ClaudeSession {
 
     if (rec.type === 'ai-title' && rec.aiTitle) return this.store.ensure(this.id, { title: short(rec.aiTitle, 80) });
     if (rec.type === 'summary' && rec.summary) return this.store.ensure(this.id, { title: short(rec.summary, 80) });
+    // Current Claude Code names a session with custom-title (and the same text as agent-name).
+    if (rec.type === 'custom-title' && rec.customTitle?.trim()) return this.store.ensure(this.id, { title: short(rec.customTitle.trim(), 80) });
+    if (rec.type === 'agent-name' && rec.agentName?.trim() && !this.store.get(this.id)?.title) return this.store.ensure(this.id, { title: short(rec.agentName.trim(), 80) });
     if (rec.cwd && !subFile && !rec.isSidechain) {
       this.store.ensure(this.id, { cwd: rec.cwd, project: rec.cwd.split(/[\\/]/).filter(Boolean).pop(), branch: rec.gitBranch });
     }
 
     if (subFile || rec.isSidechain) return this.handleSub(subFile || `sidechain:${rec.agentId || ''}`, rec, ts);
+    if (rec.type === 'queue-operation' && rec.operation === 'enqueue') return this.notified(rec.content, ts);
     if (rec.type === 'assistant') return this.handleAssistant(this.id, rec, ts, true);
     if (rec.type === 'user') return this.handleUser(rec, ts);
   }
@@ -85,7 +89,12 @@ export class ClaudeSession {
       if (item.type === 'tool_result') {
         sawResult = true;
         const subId = this.subByTool.get(item.tool_use_id);
-        if (subId) {
+        const launched = rec.toolUseResult?.isAsync && rec.toolUseResult.agentId;
+        if (subId && launched) {
+          // A background subagent only started: tie its log file to it and wait for its notification.
+          this.unlinked = this.unlinked.filter((s) => s !== subId);
+          this.subByFile.set(`agent-${rec.toolUseResult.agentId}`, subId);
+        } else if (subId) {
           this.subByTool.delete(item.tool_use_id);
           this.unlinked = this.unlinked.filter((s) => s !== subId);
           for (const [f, s] of this.subByFile) if (s === subId) this.subByFile.delete(f);
@@ -101,8 +110,20 @@ export class ClaudeSession {
     }
   }
 
+  // A background subagent reports back through a <task-notification> naming its tool call.
+  notified(content, ts) {
+    const toolId = /<task-notification>[\s\S]*?<tool-use-id>([^<]+)<\/tool-use-id>/.exec(String(content || ''))?.[1];
+    const subId = toolId && this.subByTool.get(toolId);
+    if (!subId) return;
+    this.subByTool.delete(toolId);
+    for (const [f, s] of this.subByFile) if (s === subId) this.subByFile.delete(f);
+    this.store.finish(subId, ts);
+    if (this.store.activeSubagents(this.id).length) this.delegating(ts);
+  }
+
   prompt(text, ts) {
     const t = String(text || '');
+    if (t.startsWith('<task-notification>')) return this.notified(t, ts);
     if (/^\[Request interrupted/.test(t)) return this.store.setActivity(this.id, 'waiting', 'Interrupted by you', ts);
     if (t.startsWith('<') || !t.trim()) return; // command echoes, reminders, local output
     this.store.setActivity(this.id, 'thinking', `New request: ${short(t, 100)}`, ts);
