@@ -29,7 +29,54 @@ final class Assets: NSObject, WKURLSchemeHandler {
     func webView(_ webView: WKWebView, stop task: WKURLSchemeTask) {}
 }
 
-final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigationDelegate, WKScriptMessageHandler {
+// EPUB files and the shelf index live in Application Support, because the
+// web view's own storage is not kept between launches.
+final class Library: NSObject, WKScriptMessageHandlerWithReply {
+    let folder = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+        .appendingPathComponent("Agent Ship/Library", isDirectory: true)
+    private var indexFile: URL { folder.appendingPathComponent("library.json") }
+    private func book(_ id: Any?) -> URL? {
+        guard let id = id as? String, id.range(of: #"^[a-z0-9-]{1,64}$"#, options: .regularExpression) != nil else { return nil }
+        return folder.appendingPathComponent(id + ".epub")
+    }
+
+    func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage,
+                               replyHandler: @escaping (Any?, String?) -> Void) {
+        guard message.frameInfo.isMainFrame, message.frameInfo.request.url == home,
+              let body = message.body as? [String: Any], let op = body["op"] as? String else {
+            return replyHandler(nil, "잘못된 서고 요청입니다.")
+        }
+        do {
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            switch op {
+            case "index":
+                replyHandler((try? String(contentsOf: indexFile, encoding: .utf8)) ?? "", nil)
+            case "saveIndex":
+                guard let json = body["json"] as? String, json.utf8.count <= 4_000_000 else { return replyHandler(nil, "서가 목록이 너무 큽니다.") }
+                try Data(json.utf8).write(to: indexFile, options: .atomic)
+                replyHandler(true, nil)
+            case "add":
+                guard let file = book(body["id"]), let text = body["data"] as? String,
+                      let data = Data(base64Encoded: text), data.count <= 200_000_000 else { return replyHandler(nil, "책 파일을 저장할 수 없습니다.") }
+                try data.write(to: file, options: .atomic)
+                replyHandler(true, nil)
+            case "read":
+                guard let file = book(body["id"]) else { return replyHandler(nil, "잘못된 책입니다.") }
+                replyHandler(try Data(contentsOf: file).base64EncodedString(), nil)
+            case "remove":
+                guard let file = book(body["id"]) else { return replyHandler(nil, "잘못된 책입니다.") }
+                if FileManager.default.fileExists(atPath: file.path) { try FileManager.default.removeItem(at: file) }
+                replyHandler(true, nil)
+            default:
+                replyHandler(nil, "알 수 없는 서고 요청입니다.")
+            }
+        } catch {
+            replyHandler(nil, error.localizedDescription)
+        }
+    }
+}
+
+final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigationDelegate, WKUIDelegate, WKScriptMessageHandler {
     private let fullScreenPreference = "AgentShipFullScreen"
     private var window: NSWindow!
     private var web: WKWebView!
@@ -69,8 +116,10 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigation
         config.userContentController.add(self, name: "shipReady")
         config.userContentController.add(self, name: "refreshLogbook")
         config.userContentController.add(self, name: "configureLogbook")
+        config.userContentController.addScriptMessageHandler(Library(), contentWorld: .page, name: "shipLibrary")
         web = WKWebView(frame: .zero, configuration: config)
         web.navigationDelegate = self
+        web.uiDelegate = self
         window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1180, height: 760),
                           styleMask: [.titled, .closable, .resizable, .miniaturizable],
                           backing: .buffered, defer: false)
@@ -118,6 +167,18 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigation
             return
         }
         decisionHandler(action.request.url == home && action.targetFrame?.isMainFrame == true ? .allow : .cancel)
+    }
+
+    func webView(_ webView: WKWebView, runOpenPanelWith parameters: WKOpenPanelParameters,
+                 initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping ([URL]?) -> Void) {
+        let panel = NSOpenPanel()
+        panel.allowsMultipleSelection = parameters.allowsMultipleSelection
+        panel.canChooseDirectories = false
+        panel.allowedContentTypes = [UTType(filenameExtension: "epub") ?? .data]
+        panel.message = "항해 서고에 실을 EPUB 책을 고르세요."
+        panel.beginSheetModal(for: window) { response in
+            completionHandler(response == .OK ? panel.urls : nil)
+        }
     }
 
     func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {

@@ -2,6 +2,7 @@ import { deckAudio } from './deck-audio.js';
 import { fetchSeoulWeather, seoulScene } from './seoul-weather.js';
 import { Office, sailorTitle, CREW_ACTIVITY, activityLabel, WORLD_W, WORLD_H } from './office.js';
 import { ZONES } from './office-map.js';
+import { setupLibrary } from './library.js';
 
 const $ = (sel) => document.querySelector(sel);
 const SPRITES = 'assets/sprites/';
@@ -44,6 +45,7 @@ let clockSkew = 0;
 let github;
 const reviewBox = $('#review-box');
 const taskBook = $('#task-book');
+const library = setupLibrary($('#library'), sound);
 
 function fitCanvas() {
   const r = stage.getBoundingClientRect();
@@ -315,6 +317,8 @@ function interact() {
     case 'bell': sound.effect('bell'); office.bellAt = office.t; break;
     case 'chart': taskBook.click(); break;
     case 'helmWheel': reviewBox.click(); break;
+    case 'chartShelf':
+    case 'books': library.open(); break;
     case 'coil':
       sound.effect('tie');
       startKnots();

@@ -81,6 +81,32 @@
       </div>
     </div>
   </dialog>
+  <dialog id="library" aria-labelledby="library-heading">
+    <div class="journal">
+      <div class="journal-index">
+        <h2 id="library-heading">항해 서고</h2>
+        <div id="shelf"></div>
+        <div class="journal-foot">
+          <label class="load-book">책 싣기 <small>EPUB</small><input id="book-file" type="file" accept=".epub,application/epub+zip" multiple></label>
+          <span id="library-note" aria-live="polite"></span>
+        </div>
+      </div>
+      <div class="journal-page">
+        <form method="dialog"><button class="journal-close" aria-label="닫기">×</button></form>
+        <div class="reader-bar">
+          <select id="book-toc" aria-label="차례" disabled></select>
+          <button id="font-down" type="button" aria-label="글자 작게">가−</button>
+          <button id="font-up" type="button" aria-label="글자 크게">가+</button>
+        </div>
+        <article id="book-page" tabindex="0"></article>
+        <div class="reader-nav">
+          <button id="prev-chapter" type="button" disabled>← 이전 장</button>
+          <span id="chapter-pos"></span>
+          <button id="next-chapter" type="button" disabled>다음 장 →</button>
+        </div>
+      </div>
+    </div>
+  </dialog>
   <dialog id="reviews" aria-labelledby="reviews-heading" class="github">
     <form method="dialog"><button class="close" aria-label="닫기">×</button></form>
     <h2 id="reviews-heading">조타실 리뷰함</h2>
