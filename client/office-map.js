@@ -54,7 +54,7 @@ export const FITTINGS = [
   ['chart', 16, 15, 8, 3], ['books', 8, 11, 3, 1],
   ['meeting', 22, 5, 2, 1], ['flags', 11, 5, 2, 1],
   ['tools', 29, 11, 3, 1], ['locker', 7, 20, 2, 1],
-  ['orders', 29, 20, 2, 1],
+  ['orders', 29, 20, 2, 1], ['calendar', 31, 20, 2, 1],
 ];
 export function wallTiles() {
   const tiles = [];
@@ -75,4 +75,31 @@ export function buildBlocked() {
     for (let j = y; j < y + h; j++) for (let i = x; i < x + w; i++) grid[j][i] = true;
   }
   return grid;
+}
+
+// Shortest walk from `from` to a free tile touching the rect [x, y, w, h]: the
+// rect itself when it is open floor, else the nearest tile beside it. Returns
+// the tiles to step through (without `from`), or null when nothing is reachable.
+export function routeTo(blocked, from, [rx, ry, rw = 1, rh = 1]) {
+  const gap = (x, y) => Math.max(rx - x, 0, x - rx - rw + 1) + Math.max(ry - y, 0, y - ry - rh + 1);
+  const key = (x, y) => y * COLS + x;
+  const prev = new Map([[key(...from), null]]);
+  const queue = [from];
+  let best = null;
+  for (let i = 0; i < queue.length; i++) {
+    const [x, y] = queue[i];
+    const d = gap(x, y);
+    if (d === 0) { best = queue[i]; break; }
+    if (d === 1 && !best) best = queue[i];
+    for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      const nx = x + dx, ny = y + dy;
+      if (nx < 0 || ny < 0 || nx >= COLS || ny >= ROWS || blocked[ny][nx] || prev.has(key(nx, ny))) continue;
+      prev.set(key(nx, ny), [x, y]);
+      queue.push([nx, ny]);
+    }
+  }
+  if (!best) return null;
+  const path = [];
+  for (let p = best; p; p = prev.get(key(...p))) path.unshift(p);
+  return path.slice(1);
 }

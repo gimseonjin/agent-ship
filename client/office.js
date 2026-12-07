@@ -1,13 +1,14 @@
 import { CREW_ROLES } from './crew-roles.js';
 import { drawDeckLight } from './deck-light.js';
 import { drawSky } from './seoul-weather.js';
-import { TILE, COLS, ROWS, ZONES, FURNITURE, FITTINGS, DOOR, SEATS, FLAT, buildBlocked } from './office-map.js';
+import { TILE, COLS, ROWS, ZONES, FURNITURE, FITTINGS, DOOR, SEATS, FLAT, buildBlocked, routeTo } from './office-map.js';
 import { hatBand, atWork, drawDeckDetails, drawHandwork } from './deck-details.js';
 import { paintStatic, SEA_COLOR } from './floor.js';
 
 export const WORLD_W = COLS * TILE;
 export const WORLD_H = ROWS * TILE;
 const SPEED = 150;          // world px per second
+const CAPTAIN_SPEED = 250;  // the captain crosses the ship on errands
 const CHAR = 64;            // character frame in world px
 const FEET = 62;            // feet baseline inside the frame
 const SUB_SCALE = 0.78;     // subagents are drawn smaller
@@ -60,8 +61,9 @@ function hash(s) {
 const blocked = buildBlocked();
 const actionNames = {
   hammock: '해먹에 눕기', coil: '밧줄 매듭 도전', bell: '갑판 종 울리기',
-  chart: '내 할 일 펼치기', helmWheel: '리뷰함 열기',
+  chart: '내 할 일 펼치기', helmWheel: '리뷰함 열기', calendar: '항해 달력 펼치기',
   chartShelf: '항해 서고에서 책 읽기', books: '항해 서고에서 책 읽기',
+  workbench: '목수 공방 터미널 열기', tools: '목수 공방 터미널 열기',
 };
 const interactiveFurniture = [...FURNITURE,...FITTINGS].filter(([type]) => actionNames[type]);
 
@@ -331,7 +333,7 @@ export class Office {
     if (sailor) return { type:'sailor', id:sailor.id, label:sailorTitle(sailor.agent) + ' · 호출 사유 보기' };
     let best;
     for (const [type,tx,ty,w,h] of interactiveFurniture) {
-      if (!journals && (type === 'chart' || type === 'helmWheel')) continue;
+      if (!journals && (type === 'chart' || type === 'helmWheel' || type === 'workbench' || type === 'tools' || type === 'calendar')) continue;
       const d = Math.max(tx-x,0,x-tx-w+1) + Math.max(ty-y,0,y-ty-h+1);
       if (d <= 1 && (!best || d < best.distance)) best = { type, label:actionNames[type], tx, ty, w, distance:d };
     }
@@ -352,8 +354,26 @@ export class Office {
     }
   }
 
+  // Walk the captain to whatever is at a world point: furniture he can use is
+  // approached and its name returned, so the caller can use it on arrival.
+  captainTo(wx, wy) {
+    const c = this.captain;
+    if (c.restSpot) this.toggleHammock();
+    const tile = tileOf(wx, wy);
+    const thing = interactiveFurniture.find(([, x, y, w, h]) => tile[0] >= x && tile[0] < x + w && tile[1] >= y && tile[1] < y + h);
+    const from = c.path.length ? tileOf(c.path[0].x, c.path[0].y) : tileOf(c.x, c.y);
+    const route = routeTo(blocked, from, thing ? thing.slice(1) : tile);
+    if (!route) return null;
+    c.path = [...c.path.slice(0, 1), ...route.map(feet)];
+    c.errand = thing?.[0] || null;
+    c.auto = true;
+    this.following = c.id;
+    return c.errand;
+  }
+
   steerCaptain(dir) {
     const c = this.captain;
+    if (c.auto) { c.path.length = Math.min(c.path.length, 1); c.auto = false; c.errand = null; }
     if (c.path.length || c.restSpot) return;
     const [dx, dy] = { left: [-1,0], right: [1,0], up: [0,-1], down: [0,1] }[dir];
     const [tx, ty] = tileOf(c.x, c.y);
@@ -372,15 +392,28 @@ export class Office {
         c.pending = null;
       }
       c.alpha = c.leaving ? c.alpha : Math.min(1, c.alpha + dt * 3);
-      const target = c.path[0];
-      if (target) {
-        const dx = target.x - c.x, dy = target.y - c.y;
-        const dist = Math.hypot(dx, dy);
-        const move = SPEED * dt;
-        if (Math.abs(dx) > Math.abs(dy)) c.dir = dx > 0 ? 'right' : 'left';
-        else if (dy !== 0) c.dir = dy > 0 ? 'down' : 'up';
-        if (dist <= move) { c.x = target.x; c.y = target.y; c.path.shift(); }
-        else { c.x += (dx / dist) * move; c.y += (dy / dist) * move; }
+      if (c.path[0]) {
+        // Spend the whole frame's stride, tile after tile, so a held key or a
+        // long route never pauses at tile centres.
+        const captain = c === this.captain;
+        let move = (captain ? CAPTAIN_SPEED : SPEED) * dt;
+        while (move > 0 && c.path[0]) {
+          const target = c.path[0];
+          const dx = target.x - c.x, dy = target.y - c.y;
+          const dist = Math.hypot(dx, dy);
+          if (Math.abs(dx) > Math.abs(dy)) c.dir = dx > 0 ? 'right' : 'left';
+          else if (dy !== 0) c.dir = dy > 0 ? 'down' : 'up';
+          if (dist > move) { c.x += (dx / dist) * move; c.y += (dy / dist) * move; break; }
+          c.x = target.x; c.y = target.y; c.path.shift(); move -= dist;
+          if (captain && !c.path.length) {
+            if (c.auto) {
+              c.auto = false;
+              const errand = c.errand;
+              c.errand = null;
+              if (errand) this.onArrive?.(errand);
+            } else if (this.captainDirection) this.steerCaptain(this.captainDirection);
+          }
+        }
         c.walking = true;
       } else {
         c.walking = false;

@@ -87,3 +87,18 @@ test('the strategy table and partitions block walking, and doorways stay open', 
   for (const [x,y] of [[14,13],[14,19],[15,10],[20,5],[17,21]]) assert.equal(blocked[y][x], true);
   for (const [x,y] of [[10,13],[19,13],[28,19],[15,11],[20,6],[17,22]]) assert.equal(blocked[y][x], false);
 });
+
+test('map: routeTo walks to open floor, or beside furniture', async () => {
+  const { routeTo, FITTINGS } = await import('../client/office-map.js');
+  const near = (p, [x, y, w, h]) => Math.max(x - p[0], 0, p[0] - x - w + 1) + Math.max(y - p[1], 0, p[1] - y - h + 1);
+  const floor = routeTo(blocked, DOOR, [19, 16]);
+  if (!blocked[16][19]) assert.deepEqual(floor.at(-1), [19, 16]);
+  for (const [type, x, y, w, h] of [...FURNITURE, ...FITTINGS]) {
+    if (SEATS.has(type)) continue;
+    const route = routeTo(blocked, DOOR, [x, y, w, h]);
+    assert.ok(route?.length, `${type} at ${x},${y} cannot be reached`);
+    assert.equal(near(route.at(-1), [x, y, w, h]), 1, `${type}: route does not end beside it`);
+    for (const [tx, ty] of route) assert.equal(blocked[ty][tx], false);
+  }
+  assert.equal(routeTo(blocked, DOOR, [0, 0]), null);
+});

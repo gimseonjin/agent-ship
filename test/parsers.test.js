@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { sailorTitle } from '../client/office.js';
 import { Store } from '../server/store.js';
-import { ClaudeSession, claudeFileInfo } from '../server/parsers/claude.js';
+import { ClaudeSession, claudeFileInfo, findLaunch } from '../server/parsers/claude.js';
 import { CodexSession, codexSessionId } from '../server/parsers/codex.js';
 import { classifyCommand, classifyTool } from '../server/activity.js';
 
@@ -76,6 +76,31 @@ test('claude: a background Agent stays aboard under its task until its notificat
   assert.equal(store.get('claude-code:bg').activity, 'subagent');
   s.handle({ type: 'user', timestamp: ts(5), message: { content: '<task-notification>\n<task-id>bbb222</task-id>\n<tool-use-id>tB</tool-use-id>' } });
   assert.equal(store.get(b), undefined);
+});
+
+test('claude: a subagent whose launch was not backfilled is named from the main log', async () => {
+  const store = new Store();
+  const s = new ClaudeSession(store, 'old');
+  s.handle({ type: 'assistant', timestamp: ts(5), message: { content: [{ type: 'tool_use', id: 'g', name: 'Grep', input: { pattern: 'x' } }] } }, 'agent-ccc333');
+  s.handle({ type: 'assistant', timestamp: ts(5), message: { content: [{ type: 'tool_use', id: 'g', name: 'Grep', input: { pattern: 'x' } }] } }, 'agent-ddd444');
+  assert.deepEqual([...s.orphans], ['agent-ccc333', 'agent-ddd444']);
+  const main = [
+    { type: 'assistant', message: { content: [{ type: 'tool_use', id: 'tC', name: 'Agent', input: { subagent_type: 'Explore', description: 'Find crew names' } }] } },
+    { type: 'user', toolUseResult: { isAsync: true, status: 'async_launched', agentId: 'ccc333', description: 'Find crew names' }, message: { content: [{ type: 'tool_result', tool_use_id: 'tC' }] } },
+    { type: 'assistant', message: { content: [{ type: 'tool_use', id: 'tD', name: 'Agent', input: { subagent_type: 'general-purpose', description: 'Old cleanup' } }] } },
+    { type: 'user', toolUseResult: { isAsync: true, status: 'async_launched', agentId: 'ddd444', description: 'Old cleanup' }, message: { content: [{ type: 'tool_result', tool_use_id: 'tD' }] } },
+    { type: 'queue-operation', operation: 'enqueue', content: '<task-notification>\n<task-id>ddd444</task-id>\n<tool-use-id>tD</tool-use-id>' },
+  ].map((r) => JSON.stringify(r));
+  const c = await findLaunch(main, 'ccc333');
+  assert.deepEqual(c, { toolUseId: 'tC', description: 'Find crew names', done: false, type: 'Explore' });
+  s.recall('agent-ccc333', c);
+  s.recall('agent-ddd444', await findLaunch(main, 'ddd444'));
+  const sub = store.get('claude-code:old:sub:agent-ccc333');
+  assert.equal(sailorTitle(sub), 'Find crew names');
+  assert.equal(sub.name, 'Explore');
+  assert.equal(store.get('claude-code:old:sub:agent-ddd444'), undefined); // already reported back
+  s.handle({ type: 'queue-operation', operation: 'enqueue', content: '<task-notification><task-id>ccc333</task-id><tool-use-id>tC</tool-use-id>' });
+  assert.equal(store.get('claude-code:old:sub:agent-ccc333'), undefined);
 });
 
 test('claude: custom-title names the session, agent-name only fills a gap', () => {

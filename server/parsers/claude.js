@@ -17,6 +17,34 @@ export function claudeFileInfo(path) {
 
 const TALK_DWELL_MS = 4000;
 
+// The watcher only backfills the end of a long main log, so a background
+// subagent may have been launched before it. Read its launch, its type and
+// whether it already reported back from the main log's lines.
+export async function findLaunch(lines, agentId) {
+  const types = new Map();
+  let launch = null;
+  for await (const line of lines) {
+    if (line.includes('"subagent_type"') && line.includes('"tool_use"')) {
+      try {
+        for (const c of JSON.parse(line).message?.content || []) {
+          if (c.type === 'tool_use' && c.input?.subagent_type) types.set(c.id, c.input.subagent_type);
+        }
+      } catch { /* A partly written line has nothing to learn from. */ }
+    }
+    if (!line.includes(agentId)) continue;
+    let rec;
+    try { rec = JSON.parse(line); } catch { continue; }
+    if (rec.toolUseResult?.agentId === agentId) {
+      const result = (rec.message?.content || []).find((c) => c.type === 'tool_result');
+      launch = { toolUseId: result?.tool_use_id, description: rec.toolUseResult.description, done: false };
+    } else if (launch && line.includes('<task-notification>') && line.includes(`<task-id>${agentId}</task-id>`)) {
+      launch.done = true;
+    }
+  }
+  if (launch) launch.type = types.get(launch.toolUseId);
+  return launch;
+}
+
 export class ClaudeSession {
   constructor(store, sessionId, ts = Date.now()) {
     this.store = store;
@@ -26,6 +54,7 @@ export class ClaudeSession {
     this.subByTool = new Map();     // Task tool_use id -> subagent id
     this.unlinked = [];             // spawned subagents with no log file yet
     this.subByFile = new Map();     // subagent file -> subagent id
+    this.orphans = new Set();       // subagent files seen without their launch
     this.talkTimer = null;
     store.ensure(this.id, { source: 'claude-code', sessionId, name: 'Claude' }, ts);
   }
@@ -110,6 +139,20 @@ export class ClaudeSession {
     }
   }
 
+  // Name a subagent from a launch found further back in the main log.
+  recall(fileKey, launch, ts = Date.now()) {
+    this.orphans.delete(fileKey);
+    const subId = this.subByFile.get(fileKey);
+    if (!subId || !launch || !this.store.get(subId)) return;
+    if (launch.done) {
+      this.subByFile.delete(fileKey);
+      this.store.finish(subId, ts);
+      return;
+    }
+    this.store.ensure(subId, { title: short(launch.description, 80), name: launch.type });
+    if (launch.toolUseId) this.subByTool.set(launch.toolUseId, subId);
+  }
+
   // A background subagent reports back through a <task-notification> naming its tool call.
   notified(content, ts) {
     const toolId = /<task-notification>[\s\S]*?<tool-use-id>([^<]+)<\/tool-use-id>/.exec(String(content || ''))?.[1];
@@ -159,6 +202,7 @@ export class ClaudeSession {
         if (rec.type !== 'assistant') return;
         subId = `${this.id}:sub:${fileKey}`;
         this.store.spawn(this.id, subId, { name: rec.agentType || 'subagent', detail: 'Working' }, ts);
+        this.orphans.add(fileKey);
       }
       this.subByFile.set(fileKey, subId);
     }

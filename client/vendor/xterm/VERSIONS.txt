@@ -1,0 +1,3 @@
+@xterm/xterm 6.0.0 (MIT) — lib/xterm.mjs (saved as xterm.js), css/xterm.css
+@xterm/addon-fit 0.11.0 (MIT) — lib/addon-fit.mjs (saved as addon-fit.js)
+From the npm registry. Source maps removed.

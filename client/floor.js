@@ -139,6 +139,11 @@ export function paintStatic(_sprites, scale) {
         box(x+1+5*n,y+1,4,3,['#ad514a','#e0bb75','#58868a'][n]);
         box(x+2+5*n,y+4,2,1,'#e5c798');
       }
+    } else if (type === 'calendar') {
+      // A wall calendar: red binding, a parchment page and a ring of days.
+      box(x+4,y+1,w-8,h-3,'#f1dfae'); box(x+4,y+1,w-8,4,'#ad514a');
+      for (const rx of [x+9, x+w-11]) box(rx,y,2,3,'#3d2e27');
+      for (let r=0;r<3;r++) for (let c=0;c<6;c++) box(x+8+c*8,y+8+r*6,4,3,(r===1&&c===3)?'#ad514a':'#b49a72');
     } else if (type === 'tools') {
       line(x+3,y+5,x+9,y+2,'#c0cbba');box(x+8,y+1,4,2,'#625248');
       box(x+14,y+2,5,2,'#546369');box(x+16,y+4,1,2,'#d8b075');
