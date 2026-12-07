@@ -364,6 +364,9 @@ final class CodePane: NSObject, WKNavigationDelegate, WKUIDelegate {
         guard let url = action.request.url else { return decisionHandler(.cancel) }
         if let base, url.host == base.host, url.port == base.port { return decisionHandler(.allow) }
         if ["about", "blob", "data"].contains(url.scheme ?? "") { return decisionHandler(.allow) }
+        // Markdown preview and other webviews run in frames served from VS Code's CDN.
+        if action.targetFrame?.isMainFrame == false, url.scheme == "https",
+           url.host?.hasSuffix(".vscode-cdn.net") == true { return decisionHandler(.allow) }
         if url.scheme == "https", action.navigationType == .linkActivated { NSWorkspace.shared.open(url) }
         decisionHandler(.cancel)
     }
