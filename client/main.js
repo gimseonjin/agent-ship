@@ -1,8 +1,12 @@
 import { deckAudio } from './deck-audio.js';
 import { fetchSeoulWeather, seoulScene } from './seoul-weather.js';
 import { Office, sailorTitle, CREW_ACTIVITY, activityLabel, WORLD_W, WORLD_H } from './office.js';
-import { ZONES } from './office-map.js';
+import { ZONES, FURNITURE, TILE } from './office-map.js';
+// The review tag floats over the helm wheel.
+const [, wheelX, wheelY, wheelW] = FURNITURE.find(([type]) => type === 'helmWheel');
 import { setupLibrary } from './library.js';
+import { setupWorkshop } from './workshop.js';
+import { setupCalendar } from './calendar.js';
 
 const $ = (sel) => document.querySelector(sel);
 const SPRITES = 'assets/sprites/';
@@ -46,6 +50,8 @@ let github;
 const reviewBox = $('#review-box');
 const taskBook = $('#task-book');
 const library = setupLibrary($('#library'), sound);
+const workshop = setupWorkshop($('#workshop'), sound);
+const calendar = setupCalendar($('#calendar'), sound);
 
 function fitCanvas() {
   const r = stage.getBoundingClientRect();
@@ -64,7 +70,7 @@ function frame(now) {
   office.step(Math.min(0.05, (now - last) / 1000));
   last = now;
   if (!reviewBox.hidden) {
-    const helm = office.toScreen(31 * 32, 22 * 32);
+    const helm = office.toScreen((wheelX + wheelW / 2) * TILE, (wheelY - 1) * TILE);
     reviewBox.style.left = helm.x + 'px';
     reviewBox.style.top = helm.y + 'px';
   }
@@ -167,6 +173,8 @@ if (native) {
   $('#open-settings').hidden = true;
   taskBook.hidden = false;
   taskBook.onclick = () => { sound.effect('page'); $('#tasks').showModal(); };
+  $('#quick-calendar').hidden = !calendar.available;
+  $('#quick-workshop').hidden = !workshop.available;
   $('#board-form').onsubmit = event => {
     event.preventDefault();
     window.webkit.messageHandlers.configureLogbook.postMessage($('#board-url').value.trim());
@@ -236,6 +244,8 @@ const endPointer = (e) => {
     const w = office.toWorld(...Object.values(local(e)));
     const c = office.hit(w.x, w.y);
     select(c?.id || null);
+    // A click on the deck sends the captain there; on furniture he uses it.
+    if (!c) { stopSteering(); office.captainTo(w.x, w.y); }
   }
   if (!pointers.size) drag = null;
   canvas.classList.remove('dragging');
@@ -319,6 +329,9 @@ function interact() {
     case 'helmWheel': reviewBox.click(); break;
     case 'chartShelf':
     case 'books': library.open(); break;
+    case 'workbench':
+    case 'tools': workshop.open(); break;
+    case 'calendar': calendar.open(); break;
     case 'coil':
       sound.effect('tie');
       startKnots();
@@ -335,12 +348,25 @@ function dismissActivity() {
 }
 if (native) window.agentShipDismiss = dismissActivity;
 nearButton.onclick = interact;
+$('#quick-calendar').onclick = () => calendar.open();
+$('#quick-workshop').onclick = () => workshop.open();
+$('#quick-library').onclick = () => library.open();
+// Number keys open the same places as the buttons in the top-left corner.
+const quickKeys = { Digit1: taskBook, Digit2: $('#quick-calendar'), Digit3: $('#quick-workshop'), Digit4: $('#quick-library') };
+for (const [code, button] of Object.entries(quickKeys)) quickKeys['Numpad' + code.slice(5)] = button;
+office.onArrive = (errand) => { if (office.nearbyAction(native)?.type === errand) interact(); };
 requestAnimationFrame(frame);
 window.addEventListener('keydown', (e) => {
   if (e.metaKey || e.ctrlKey || e.altKey || e.target.closest('input, textarea, dialog, [contenteditable="true"]')) return;
   if (e.code === 'Space' && !e.target.closest('button, a, select') && office.nearbyAction(native)) {
     e.preventDefault();
     if (!e.repeat) interact();
+    return;
+  }
+  const quick = quickKeys[e.code];
+  if (quick) {
+    e.preventDefault();
+    if (!e.repeat && !quick.hidden) quick.click();
     return;
   }
   if (captainKeys.has(e.code)) {

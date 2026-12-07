@@ -1,9 +1,12 @@
 import fs from 'node:fs/promises';
+import { createReadStream } from 'node:fs';
+import { createInterface } from 'node:readline';
 import path from 'node:path';
-import { ClaudeSession, claudeFileInfo } from './parsers/claude.js';
+import { ClaudeSession, claudeFileInfo, findLaunch } from './parsers/claude.js';
 import { CodexSession, codexSessionId } from './parsers/codex.js';
 
 const MAX_DEPTH = 6;
+const isSubagentLog = (file) => Number(path.basename(path.dirname(file)) === 'subagents');
 
 async function listJsonl(dir, depth = 0, out = []) {
   let entries;
@@ -49,7 +52,9 @@ export class Watcher {
   async scan() {
     const now = Date.now();
     for (const src of this.sources) {
-      for (const file of await listJsonl(src.path)) {
+      // Main logs first, so a subagent's file meets the launch its parent backfilled.
+      const files = (await listJsonl(src.path)).sort((a, b) => isSubagentLog(a) - isSubagentLog(b));
+      for (const file of files) {
         if (this.files.has(file)) continue;
         let st;
         try { st = await fs.stat(file); } catch { continue; }
@@ -118,6 +123,15 @@ export class Watcher {
     }
   }
 
+  async recall(mainFile, fileKey, session) {
+    const agentId = fileKey.replace(/^agent-/, '');
+    let launch = null;
+    const stream = createReadStream(mainFile, { encoding: 'utf8' });
+    try { launch = await findLaunch(createInterface({ input: stream, crlfDelay: Infinity }), agentId); }
+    catch { return; } finally { stream.destroy(); }
+    session.recall(fileKey, launch);
+  }
+
   dispatch(file, type, rec) {
     if (type === 'claude-code') {
       const { sessionId, subFile } = claudeFileInfo(file);
@@ -125,6 +139,10 @@ export class Watcher {
       let s = this.sessions.get(key);
       if (!s || !this.store.get(key)) this.sessions.set(key, (s = new ClaudeSession(this.store, sessionId, Date.parse(rec.timestamp) || Date.now())));
       s.handle(rec, subFile);
+      for (const key of s.orphans) {
+        s.orphans.delete(key);
+        if (key.startsWith('agent-')) this.recall(path.join(path.dirname(path.dirname(path.dirname(file))), `${sessionId}.jsonl`), key, s);
+      }
     } else if (type === 'codex') {
       const sessionId = codexSessionId(file);
       const key = `codex:${sessionId}`;

@@ -1,16 +1,10 @@
-import { BULKHEADS, FITTINGS, TILE } from './office-map.js';
+import { ZONES, HOLD, WATERLINE } from './office-map.js';
 
-// Work on a four-world-pixel grid, matching the chart and woodwork.
-const unit = TILE / 4;
-const [, chartX, chartY, chartW] = FITTINGS.find(([kind]) => kind === 'chart');
-const lamps = [[(chartX + chartW) * unit - 4, chartY * unit + 4]];
-for (const wall of BULKHEADS) {
-  if (wall.y === undefined) continue;
-  for (const door of wall.doors) {
-    if (!wall.doors.includes(door - 1)) lamps.push([door * unit - 3, wall.y * unit + 3]);
-  }
-}
-const water = [[12, 73], [294, 128], [59, 34], [263, 25], [39, 181], [281, 188]];
+// Work on the same 8-pixels-a-tile grid as the hull: a lantern hangs in each room.
+const unit = 8;
+const lamps = [...ZONES, HOLD].map(({ rect: [x, y, w] }) => [Math.round((x + w / 2) * unit), y * unit + 4]);
+const WATER_Y = Math.round(WATERLINE * unit);
+const water = [[12, 6], [34, 22], [430, 10], [446, 30], [20, 44], [424, 40]];
 
 export function drawDeckLight(ctx, scene, t) {
   if (!scene) return;
@@ -23,20 +17,18 @@ export function drawDeckLight(ctx, scene, t) {
   const sunny = ['맑음', '대체로 맑음', '구름 조금'].includes(scene.sky);
   for (const [x, y] of lamps) {
     if (scene.night) {
-      dot(x-3,y-2,7,5,'rgba(255,191,91,.09)');
-      dot(x-2,y-3,5,7,'rgba(255,191,91,.08)');
+      dot(x-6,y-2,13,9,'rgba(255,191,91,.08)');
+      dot(x-4,y-4,9,13,'rgba(255,191,91,.07)');
     }
-    dot(x-1,y-2,3,1,'#5a4338');
-    dot(x-1,y-1,3,3,'#805d3e');
-    dot(x,y-1,1,2,scene.night ? '#ffda88' : '#bfa788');
-    dot(x-1,y+2,3,1,'#634a3c');
-    if (!scene.night && sunny) {
-      dot(x+2,y+3,3,1,'rgba(57,42,40,.22)');
-      dot(x+4,y+4,2,1,'rgba(57,42,40,.14)');
-    }
+    dot(x,y-4,1,3,'#3e2a1f');
+    dot(x-1,y-1,3,1,'#5a4338');
+    dot(x-1,y,3,3,'#805d3e');
+    dot(x,y,1,2,scene.night ? '#ffda88' : '#bfa788');
+    dot(x-1,y+3,3,1,'#634a3c');
   }
 
-  for (const [i, [x, y]] of water.entries()) {
+  for (const [i, [x, dy]] of water.entries()) {
+    const y = WATER_Y + dy;
     const phase = Math.floor(t * 1.5 + i) % 6;
     const drift = Math.round(Math.sin(t / 7 + i) * 3);
     if (sunny && !scene.night && phase < 3) {

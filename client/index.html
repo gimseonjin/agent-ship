@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Agent Ship</title>
   <link rel="preload" href="assets/fonts/PretendardVariable.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="vendor/xterm/xterm.css">
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -24,7 +25,12 @@
         <p>
           Claude Code나 Codex에서 작업을 시작하면 선원이 승선합니다.</p>
       </div>
-      <button id="task-book" hidden aria-haspopup="dialog"><i class="book-cover" aria-hidden="true"></i>내 할 일<span id="task-count"></span></button>
+      <nav id="quick" aria-label="바로 열기">
+        <button id="task-book" class="quick" hidden aria-haspopup="dialog" aria-keyshortcuts="1" title="내 할 일 (1)"><i class="book-cover" aria-hidden="true"></i>내 할 일<span id="task-count"></span><kbd>1</kbd></button>
+        <button id="quick-calendar" class="quick" hidden aria-haspopup="dialog" aria-keyshortcuts="2" title="항해 달력 (2)"><span aria-hidden="true">📅</span>달력<kbd>2</kbd></button>
+        <button id="quick-workshop" class="quick" hidden aria-haspopup="dialog" aria-keyshortcuts="3" title="목수 공방 (3)"><span aria-hidden="true">🔨</span>목수 공방<kbd>3</kbd></button>
+        <button id="quick-library" class="quick" aria-haspopup="dialog" aria-keyshortcuts="4" title="항해 서고 (4)"><span aria-hidden="true">📚</span>서고<kbd>4</kbd></button>
+      </nav>
       <button id="review-box" hidden aria-haspopup="dialog">✉ 리뷰함</button>
       <div class="map-tools">
         <div class="zoom">
@@ -33,10 +39,10 @@
           <button id="zoom-in" title="확대 (+)">+</button>
           <button id="zoom-fit" title="갑판 전체 보기 (0)">⤢</button>
         </div>
-        <canvas id="minimap" width="240" height="160" title="클릭한 곳으로 이동"></canvas>
+        <canvas id="minimap" width="240" height="81" title="클릭한 곳으로 이동"></canvas>
       </div>
       <button id="near-action" hidden></button>
-      <div class="hint">캡틴 이동 WASD / 방향키 · 드래그로 화면 이동 · 핀치로 확대 · 선원을 눌러 활동 보기</div>
+      <div class="hint">캡틴 이동 ←→ / AD · ↑↓ 사다리 · 1 할 일 · 2 달력 · 3 공방 · 4 서고 · 드래그로 화면 이동 · 핀치로 확대 · 선원을 눌러 활동 보기</div>
     </section>
     <aside>
       <div id="detail" class="card" hidden></div>
@@ -104,6 +110,34 @@
           <span id="chapter-pos"></span>
           <button id="next-chapter" type="button" disabled>다음 장 →</button>
         </div>
+      </div>
+    </div>
+  </dialog>
+  <dialog id="workshop" aria-labelledby="workshop-heading">
+    <div class="workshop-bar">
+      <h2 id="workshop-heading">목수 공방</h2>
+      <span id="workshop-status" aria-live="polite"></span>
+      <form method="dialog"><button class="close" aria-label="닫기" title="닫기 (셸은 계속 돌아갑니다)">×</button></form>
+    </div>
+    <div id="terminal"></div>
+  </dialog>
+  <dialog id="calendar" aria-labelledby="calendar-heading">
+    <div class="journal">
+      <div class="journal-index">
+        <h2 id="calendar-heading">항해 달력</h2>
+        <h3 id="cal-day"></h3>
+        <div id="cal-agenda"></div>
+        <div class="journal-foot"><span id="cal-note" aria-live="polite"></span></div>
+      </div>
+      <div class="journal-page">
+        <form method="dialog"><button class="journal-close" aria-label="닫기">×</button></form>
+        <div class="cal-bar">
+          <button id="cal-prev" type="button" aria-label="지난달">◀</button>
+          <h3 id="cal-month"></h3>
+          <button id="cal-next" type="button" aria-label="다음 달">▶</button>
+          <button id="cal-today" type="button">오늘</button>
+        </div>
+        <div id="cal-grid"></div>
       </div>
     </div>
   </dialog>

@@ -1,3 +1,4 @@
+import { FITTINGS, ZONES, MAST, WATERLINE } from './office-map.js';
 // Geometry uses the same 32-pixel source frame as the sailor sheets.
 const colors = ['#f2a35e', '#76cbbf', '#f1cd65', '#b097df', '#f09291', '#9dbce7', '#aad57e'];
 
@@ -43,33 +44,45 @@ export function drawHandwork(ctx, activity, x, y, scale, phase) {
   ctx.restore();
 }
 
+// Moving parts of the ship, drawn on the same 8-pixels-a-tile grid as the hull.
+const T = 8;
+const [, chartX, chartY] = FITTINGS.find(([kind]) => kind === 'chart');
+const helm = ZONES.find((z) => z.id === 'helm').rect;
+const WATER_Y = Math.round(WATERLINE * T);
+const glints = [[10, 4], [30, 18], [436, 6], [440, 28], [16, 40], [426, 46]];
+
 export function drawDeckDetails(ctx, t, chartTime, bellAt) {
   ctx.save();
   ctx.scale(4,4);
   const box = (x,y,w,h,color) => { ctx.fillStyle=color; ctx.fillRect(x,y,w,h); };
+  // The black pennant at the main masthead streams out in each gust.
   const gust = Math.min(1, Math.max(0, (t % 7 - 3) / 1.6));
+  const fx = MAST[0] * T + 6, fy = MAST[1] * T + 2;
   for (let i=0; i<19; i++) {
     const flutter = Math.round(Math.sin(gust*Math.PI*2-i/5) * Math.sin(gust*Math.PI) * i/9);
-    box(162+i,5+Math.floor(i/7)+flutter,1,9-Math.floor(i/6),'#242b35');
+    box(fx+i,fy+Math.floor(i/7)+flutter,1,9-Math.floor(i/6),'#242b35');
   }
-  box(166,7,5,4,'#efe5cd'); box(167,11,3,2,'#efe5cd');
-  box(167,8,1,1,'#242b35'); box(169,8,1,1,'#242b35');
-  for (const [x,y] of [[12,73],[293,129],[264,22],[38,179],[84,8],[281,188]]) {
+  box(fx+4,fy+2,5,4,'#efe5cd'); box(fx+5,fy+6,3,2,'#efe5cd');
+  box(fx+5,fy+3,1,1,'#242b35'); box(fx+7,fy+3,1,1,'#242b35');
+  for (const [x,y] of glints) {
     const dx=Math.round(gust*7);
-    box(x+dx,y,5,1,'#326470'); box(x+dx+5,y-1,3,1,'#407885');
+    box(x+dx,WATER_Y+y,5,1,'#4a8ea0'); box(x+dx+5,WATER_Y+y-1,3,1,'#6aaab6');
   }
 
+  // A pin travels the plotted course while the crew think.
   const step = Math.floor(chartTime / 1.6) % 16;
-  const n = 4 * Math.min(step, 16-step);
-  const mx=16*8+12+n, my=15*8+12+Math.round(3*Math.sin(n/6));
-  box(mx-3,my-1,7,2,'#663c35'); box(mx-2,my,5,2,'#be5948');
-  box(mx,my-6,1,5,'#58412f'); box(mx+1,my-5,3,3,'#fff0c8');
+  const n = 5 * Math.min(step, 16-step);
+  const top = (chartY + 1) * T - 21;
+  const mx = chartX*T+10+n, my = top+6+Math.round(2*Math.sin(n/6));
+  box(mx-2,my,5,1,'#663c35'); box(mx-1,my,3,1,'#be5948');
+  box(mx,my-5,1,5,'#58412f'); box(mx+1,my-5,3,3,'#fff0c8');
 
   const elapsed = t-bellAt;
   const swing = elapsed < 0.85 ? Math.sin(elapsed/0.85*Math.PI*2)*(1-elapsed/0.85) : 0;
-  // A fixed bracket in the wheelhouse supports the swinging brass bell.
-  box(250,160,2,8,'#644332'); box(249,159,8,2,'#583c31');
-  ctx.translate(255,161); ctx.rotate(swing * 0.55);
+  // The watch bell hangs from the wheelhouse ceiling.
+  const bx = (helm[0] + helm[2] - 1) * T + 2, by = helm[1] * T + 2;
+  box(bx-3,by-1,8,2,'#583c31'); box(bx,by,2,4,'#644332');
+  ctx.translate(bx+1,by+4); ctx.rotate(swing * 0.55);
   box(-1,0,2,2,'#715038'); box(-2,2,4,3,'#d8a34e');
   box(-3,5,6,2,'#f1c777'); box(-1,7,2,1,'#815a36');
   ctx.restore();
