@@ -1,9 +1,9 @@
 import { CREW_ROLES } from './crew-roles.js';
 import { drawDeckLight } from './deck-light.js';
 import { drawSky } from './seoul-weather.js';
-import { TILE, COLS, ROWS, ZONES, FURNITURE, FITTINGS, DOOR, SEATS, FLAT, buildBlocked, routeTo } from './office-map.js';
+import { TILE, COLS, ROWS, ZONES, FURNITURE, FITTINGS, DOOR, SEATS, FLAT, DECKS, SPANS, WATERLINE, HOLD, buildBlocked, routeTo, deckFor } from './office-map.js';
 import { hatBand, atWork, drawDeckDetails, drawHandwork } from './deck-details.js';
-import { paintStatic, SEA_COLOR } from './floor.js';
+import { paintStatic, SEA_COLOR, SKY_COLOR } from './floor.js';
 
 export const WORLD_W = COLS * TILE;
 export const WORLD_H = ROWS * TILE;
@@ -113,7 +113,7 @@ export function placeName(s, w, h, view, occupied) {
 
 export function createCaptain() {
   return {
-    ...feet([19, 18]), agent: { name: '캡틴 · 나', activity: 'captain' },
+    ...feet([22, 10]), agent: { name: '캡틴 · 나', activity: 'captain' },
     id: Symbol('captain'), dir: 'down', walking: false, path: [], alpha: 1, sprite: 0,
     costume: [
       [9,18,15,8,'#213955'], [10,18,3,2,'#f4c665'], [20,18,3,2,'#f4c665'],
@@ -359,27 +359,41 @@ export class Office {
   captainTo(wx, wy) {
     const c = this.captain;
     if (c.restSpot) this.toggleHammock();
-    const tile = tileOf(wx, wy);
-    const thing = interactiveFurniture.find(([, x, y, w, h]) => tile[0] >= x && tile[0] < x + w && tile[1] >= y && tile[1] < y + h);
+    const [tx, ty] = tileOf(wx, wy);
+    // Furniture stands on a deck and rises above it; a click anywhere on it counts.
+    const thing = interactiveFurniture.find(([, x, y, w, h]) => tx >= x && tx < x + w && ty >= y - 2 && ty < y + h);
+    const deck = deckFor(ty), [l, r] = SPANS[deck];
     const from = c.path.length ? tileOf(c.path[0].x, c.path[0].y) : tileOf(c.x, c.y);
-    const route = routeTo(blocked, from, thing ? thing.slice(1) : tile);
+    const route = routeTo(blocked, from, thing ? thing.slice(1) : [Math.max(l, Math.min(r, tx)), deck]);
     if (!route) return null;
     c.path = [...c.path.slice(0, 1), ...route.map(feet)];
     c.errand = thing?.[0] || null;
     c.auto = true;
+    c.climb = null;
     this.following = c.id;
     return c.errand;
   }
 
   steerCaptain(dir) {
     const c = this.captain;
-    if (c.auto) { c.path.length = Math.min(c.path.length, 1); c.auto = false; c.errand = null; }
+    if (c.auto || (c.climb && c.climb !== dir)) { c.path.length = Math.min(c.path.length, 1); c.auto = false; c.errand = null; c.climb = null; }
     if (c.path.length || c.restSpot) return;
     const [dx, dy] = { left: [-1,0], right: [1,0], up: [0,-1], down: [0,1] }[dir];
     const [tx, ty] = tileOf(c.x, c.y);
-    c.dir = dir;
-    if (blocked[ty + dy]?.[tx + dx] !== false) return;
-    c.path.push(feet([tx + dx, ty + dy]));
+    if (dx) c.dir = dir;
+    if (blocked[ty + dy]?.[tx + dx] === false) {
+      c.path.push(feet([tx + dx, ty + dy]));
+      this.following = c.id;
+      return;
+    }
+    // Up or down away from a ladder: walk to the nearest one and climb a deck.
+    const next = DECKS[DECKS.indexOf(ty) + dy];
+    if (!dy || next === undefined) return;
+    const [l, r] = SPANS[next];
+    const route = routeTo(blocked, [tx, ty], [l, next, r - l + 1, 1]);
+    if (!route?.length) return;
+    c.path = route.map(feet);
+    c.climb = dir;
     this.following = c.id;
   }
 
@@ -411,7 +425,10 @@ export class Office {
               const errand = c.errand;
               c.errand = null;
               if (errand) this.onArrive?.(errand);
-            } else if (this.captainDirection) this.steerCaptain(this.captainDirection);
+            } else {
+              c.climb = null;
+              if (this.captainDirection) this.steerCaptain(this.captainDirection);
+            }
           }
         }
         c.walking = true;
@@ -459,8 +476,12 @@ export class Office {
     const { ctx, sprites, view, cam } = this;
     const k = cam.zoom * view.dpr;
     ctx.setTransform(1, 0, 0, 1, 0, 0);
+    // Sky above the waterline and sea below it, past the ends of the world too.
+    const water = Math.max(0, Math.min(this.canvas.height, Math.round((WATERLINE * TILE - cam.y) * k)));
+    ctx.fillStyle = SKY_COLOR;
+    ctx.fillRect(0, 0, this.canvas.width, water);
     ctx.fillStyle = SEA_COLOR;
-    ctx.fillRect(0, 0, this.canvas.width, this.canvas.height);
+    ctx.fillRect(0, water, this.canvas.width, this.canvas.height - water);
     ctx.setTransform(k, 0, 0, k, -cam.x * k, -cam.y * k);
     ctx.imageSmoothingEnabled = false;
 
@@ -475,7 +496,7 @@ export class Office {
 
     // Props and characters, back to front.
     const items = [{ y: this.captain.y, c: this.captain }];
-    for (const p of this.props) items.push({ y: p.seat ? p.y * TILE : (p.y + p.h) * TILE, p });
+    for (const p of this.props) items.push({ y: p.y * TILE, p });
     for (const c of this.chars.values()) items.push({ y: c.y, c });
     items.sort((a, b) => a.y - b.y);
     const left = cam.x - 128, right = cam.x + view.w / cam.zoom + 128, top = cam.y - 160, bottom = cam.y + view.h / cam.zoom + 160;
@@ -631,7 +652,7 @@ export class Office {
     const { ctx } = this;
     ctx.font = `700 13px ${FONT}`;
     ctx.textBaseline = 'middle';
-    for (const z of ZONES) {
+    for (const z of [...ZONES, HOLD]) {
       const [x, y] = z.rect;
       const p = this.toScreen(x * TILE, y * TILE);
       if (p.x > this.view.w || p.y > this.view.h) continue;

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { COLS, ROWS, ZONES, FURNITURE, DOOR, SEATS, buildBlocked } from '../client/office-map.js';
+import { COLS, ROWS, ZONES, FURNITURE, FITTINGS, DOOR, SEATS, DECKS, SPANS, LADDERS, onDeck, deckFor, routeTo, buildBlocked } from '../client/office-map.js';
 
 const blocked = buildBlocked();
 
@@ -19,13 +19,15 @@ function reachable(from) {
   return seen;
 }
 
-test('map: furniture stays inside the map', () => {
-  for (const [type, x, y, w, h] of FURNITURE) {
-    assert.ok(x >= 0 && y >= 0 && x + w <= COLS && y + h <= ROWS, `${type} at ${x},${y} is outside the map`);
+test('map: furniture and fittings stand on a deck inside the map', () => {
+  for (const [type, x, y, w, h] of [...FURNITURE, ...FITTINGS]) {
+    assert.ok(x >= 0 && x + w <= COLS && y + h <= ROWS, `${type} at ${x},${y} is outside the map`);
+    assert.ok(DECKS.includes(y) && h === 1, `${type} at ${x},${y} does not stand on a deck`);
+    for (let i = x; i < x + w; i++) assert.ok(onDeck(i, y), `${type} at ${x},${y} overhangs the deck`);
   }
 });
 
-test('map: every spot is free, inside its zone, and reachable from the door', () => {
+test('map: every spot is free, on its zone\'s deck, and reachable from the door', () => {
   const fromDoor = reachable(DOOR);
   const taken = new Set();
   for (const z of ZONES) {
@@ -33,6 +35,7 @@ test('map: every spot is free, inside its zone, and reachable from the door', ()
     for (const [x, y] of z.spots) {
       const where = `${z.id} spot ${x},${y}`;
       assert.ok(x >= zx && x < zx + zw && y >= zy && y < zy + zh, `${where} is outside the zone`);
+      assert.ok(DECKS.includes(y), `${where} is not on a deck`);
       assert.ok(!blocked[y][x], `${where} is blocked`);
       assert.ok(fromDoor.has(`${x},${y}`), `${where} cannot be reached from the door`);
       assert.ok(!taken.has(`${x},${y}`), `${where} is used twice`);
@@ -65,15 +68,28 @@ test('map: seats sit on a spot so characters use them', () => {
   }
 });
 
-test('ship: every sea tile blocks walking and the boarding point is on deck', async () => {
-  const { onDeck } = await import('../client/office-map.js');
+test('ship: only decks and ladders are walkable, and all of it joins up', () => {
   assert.equal(blocked[DOOR[1]][DOOR[0]], false);
-  for (let y = 0; y < ROWS; y++) for (let x = 0; x < COLS; x++) {
-    if (!onDeck(x, y)) assert.equal(blocked[y][x], true);
-  }
   const fromDoor = reachable(DOOR);
   for (let y = 0; y < ROWS; y++) for (let x = 0; x < COLS; x++) {
+    assert.equal(blocked[y][x], !onDeck(x, y));
     if (!blocked[y][x]) assert.ok(fromDoor.has([x, y].join()), `unreachable deck ${x},${y}`);
+  }
+  for (const d of DECKS) {
+    const [l, r] = SPANS[d];
+    assert.equal(blocked[d][l - 1], true);
+    assert.equal(blocked[d][r + 1], true);
+    assert.equal(blocked[d + 1][l + 1], !LADDERS.some((ladder) => ladder.x === l + 1 && ladder.top === d));
+  }
+});
+
+test('ship: every pair of neighbouring decks has a ladder that lands on both', () => {
+  for (let i = 0; i + 1 < DECKS.length; i++) {
+    const ladders = LADDERS.filter((l) => l.top === DECKS[i] && l.bottom === DECKS[i + 1]);
+    assert.ok(ladders.length, `no ladder below deck ${DECKS[i]}`);
+    for (const l of ladders) {
+      assert.ok(onDeck(l.x, l.top) && onDeck(l.x, l.bottom), `ladder at ${l.x} misses a deck`);
+    }
   }
 });
 
@@ -82,23 +98,22 @@ test('ship: a waiting sailor goes to the helm and an idle sailor goes to the ham
   assert.equal(ZONES.find(z => z.activities.includes('idle')).id, 'bunks');
 });
 
-test('the strategy table and partitions block walking, and doorways stay open', () => {
-  assert.equal(blocked[16][19], true);
-  for (const [x,y] of [[14,13],[14,19],[15,10],[20,5],[17,21]]) assert.equal(blocked[y][x], true);
-  for (const [x,y] of [[10,13],[19,13],[28,19],[15,11],[20,6],[17,22]]) assert.equal(blocked[y][x], false);
+test('map: a click row maps to the deck whose room or floor it is', () => {
+  assert.equal(deckFor(0), DECKS[0]);
+  assert.equal(deckFor(DECKS[0] + 1), DECKS[0]);
+  assert.equal(deckFor(DECKS[1] - 1), DECKS[1]);
+  assert.equal(deckFor(ROWS - 1), DECKS.at(-1));
 });
 
-test('map: routeTo walks to open floor, or beside furniture', async () => {
-  const { routeTo, FITTINGS } = await import('../client/office-map.js');
-  const near = (p, [x, y, w, h]) => Math.max(x - p[0], 0, p[0] - x - w + 1) + Math.max(y - p[1], 0, p[1] - y - h + 1);
-  const floor = routeTo(blocked, DOOR, [19, 16]);
-  if (!blocked[16][19]) assert.deepEqual(floor.at(-1), [19, 16]);
+test('map: routeTo climbs ladders to reach every fitting from the door', () => {
   for (const [type, x, y, w, h] of [...FURNITURE, ...FITTINGS]) {
-    if (SEATS.has(type)) continue;
     const route = routeTo(blocked, DOOR, [x, y, w, h]);
-    assert.ok(route?.length, `${type} at ${x},${y} cannot be reached`);
-    assert.equal(near(route.at(-1), [x, y, w, h]), 1, `${type}: route does not end beside it`);
+    assert.ok(route, `${type} at ${x},${y} cannot be reached`);
+    const end = route.at(-1) || DOOR;
+    assert.ok(end[1] === y && end[0] >= x && end[0] < x + w, `${type}: route does not end at it`);
     for (const [tx, ty] of route) assert.equal(blocked[ty][tx], false);
   }
+  const down = routeTo(blocked, DOOR, [20, DECKS[2]]);
+  assert.ok(down.some(([, ty]) => ty > DECKS[0] && ty < DECKS[1]), 'no climb between the top and middle decks');
   assert.equal(routeTo(blocked, DOOR, [0, 0]), null);
 });

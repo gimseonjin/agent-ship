@@ -1,7 +1,9 @@
 import { deckAudio } from './deck-audio.js';
 import { fetchSeoulWeather, seoulScene } from './seoul-weather.js';
 import { Office, sailorTitle, CREW_ACTIVITY, activityLabel, WORLD_W, WORLD_H } from './office.js';
-import { ZONES } from './office-map.js';
+import { ZONES, FURNITURE, TILE } from './office-map.js';
+// The review tag floats over the helm wheel.
+const [, wheelX, wheelY, wheelW] = FURNITURE.find(([type]) => type === 'helmWheel');
 import { setupLibrary } from './library.js';
 import { setupWorkshop } from './workshop.js';
 import { setupCalendar } from './calendar.js';
@@ -68,7 +70,7 @@ function frame(now) {
   office.step(Math.min(0.05, (now - last) / 1000));
   last = now;
   if (!reviewBox.hidden) {
-    const helm = office.toScreen(31 * 32, 22 * 32);
+    const helm = office.toScreen((wheelX + wheelW / 2) * TILE, (wheelY - 1) * TILE);
     reviewBox.style.left = helm.x + 'px';
     reviewBox.style.top = helm.y + 'px';
   }
